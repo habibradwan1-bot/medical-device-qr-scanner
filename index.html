@@ -1,0 +1,219 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ماسح QR للأجهزة الطبية</title>
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f1f5f9;
+      margin: 0;
+      padding: 20px;
+      color: #1e293b;
+      text-align: center;
+    }
+
+    .container {
+      max-width: 480px;
+      margin: 35px auto;
+      background: white;
+      padding: 25px;
+      border-radius: 16px;
+      box-shadow: 0 4px 18px rgba(0,0,0,.08);
+    }
+
+    h2 {
+      color: #075985;
+      margin-bottom: 12px;
+    }
+
+    p {
+      line-height: 1.8;
+    }
+
+    #reader {
+      width: 100%;
+      margin: 20px auto;
+    }
+
+    button {
+      border: 0;
+      border-radius: 9px;
+      padding: 13px 22px;
+      margin: 7px;
+      width: 90%;
+      font-size: 16px;
+      cursor: pointer;
+      background: #0369a1;
+      color: white;
+    }
+
+    button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    #message {
+      margin-top: 18px;
+      padding: 12px;
+      border-radius: 8px;
+      line-height: 1.7;
+    }
+
+    .success {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .error {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="container">
+
+    <h2>ماسح QR للأجهزة الطبية</h2>
+
+    <p>
+      وجّه كاميرا الهاتف إلى رمز QR المثبت على الجهاز الطبي.
+      سيتم إرسال كود الجهاز إلى نظام البلاغات.
+    </p>
+
+    <div id="reader"></div>
+
+    <button id="startButton" onclick="startScanner()">
+      تشغيل الكاميرا
+    </button>
+
+    <button id="stopButton"
+            onclick="stopScanner()"
+            style="background:#64748b;">
+      إيقاف الكاميرا
+    </button>
+
+    <div id="message"></div>
+
+  </div>
+
+  <script>
+    let scanner = null;
+    let scanCompleted = false;
+
+    function showMessage(message, type) {
+      const box = document.getElementById("message");
+      box.textContent = message;
+      box.className = type || "";
+    }
+
+    function startScanner() {
+
+      if (typeof Html5Qrcode === "undefined") {
+        showMessage(
+          "تعذر تحميل مكتبة الماسح. تحقق من اتصال الإنترنت.",
+          "error"
+        );
+        return;
+      }
+
+      if (scanner) return;
+
+      scanCompleted = false;
+
+      scanner = new Html5Qrcode("reader");
+
+      scanner.start(
+        { facingMode: "environment" },
+        {
+          fps: 10,
+          qrbox: { width: 250, height: 250 }
+        },
+        function(decodedText) {
+
+          if (scanCompleted) return;
+
+          const code = String(decodedText || "").trim();
+
+          if (!code) return;
+
+          scanCompleted = true;
+
+          stopScanner();
+
+          showMessage(
+            "تمت قراءة كود الجهاز. جارٍ إرساله إلى النظام...",
+            "success"
+          );
+
+          if (window.opener && !window.opener.closed) {
+
+            window.opener.postMessage(
+              {
+                type: "MEDICAL_DEVICE_QR",
+                code: code
+              },
+              "*"
+            );
+
+            showMessage(
+              "تم إرسال كود الجهاز إلى النظام بنجاح. يمكنك العودة إلى صفحة البلاغات.",
+              "success"
+            );
+
+            setTimeout(function() {
+              window.close();
+            }, 1500);
+
+          } else {
+
+            showMessage(
+              "لم يتم العثور على صفحة النظام الأصلية. افتح الماسح من داخل نظام البلاغات.",
+              "error"
+            );
+
+          }
+
+        },
+        function() {
+          // تجاهل أخطاء القراءة المؤقتة
+        }
+      ).catch(function(error) {
+
+        scanner = null;
+
+        showMessage(
+          "تعذر تشغيل الكاميرا: " +
+          (error.message || String(error)),
+          "error"
+        );
+
+      });
+    }
+
+    function stopScanner() {
+
+      if (!scanner) return;
+
+      const currentScanner = scanner;
+      scanner = null;
+
+      currentScanner.stop()
+        .then(function() {
+          currentScanner.clear();
+        })
+        .catch(function(error) {
+          console.error(error);
+        });
+    }
+  </script>
+
+</body>
+</html>
